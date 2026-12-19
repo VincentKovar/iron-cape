@@ -126,6 +126,26 @@ export default function App() {
     raidDamage?: number;
   } | null>(null);
   const recordedMatchIdRef = useRef<string | null>(null);
+  const mpErrorTimerRef = useRef<number | null>(null);
+
+  const showError = useCallback((message: string, durationMs = 3400) => {
+    setMpError(message);
+    if (mpErrorTimerRef.current !== null) {
+      window.clearTimeout(mpErrorTimerRef.current);
+    }
+    mpErrorTimerRef.current = window.setTimeout(() => {
+      mpErrorTimerRef.current = null;
+      setMpError('');
+    }, durationMs);
+  }, []);
+
+  useEffect(() => {
+    return () => {
+      if (mpErrorTimerRef.current !== null) {
+        window.clearTimeout(mpErrorTimerRef.current);
+      }
+    };
+  }, []);
 
   const activeExpansion = getActiveWeeklyExpansion();
   const rotationCountdown = getNextWeeklyRotationCountdown();
@@ -171,7 +191,9 @@ export default function App() {
       setAuthUser(user);
       setAuthReady(true);
       if (user) {
-        void refreshAccountData(user);
+        void refreshAccountData(user).catch(() => {
+          showError('Could not load your account data right now.');
+        });
         multiplayer.connect(user.uid);
       } else {
         setProfile(null);
@@ -184,7 +206,7 @@ export default function App() {
       }
     });
     return unsub;
-  }, [refreshAccountData]);
+  }, [refreshAccountData, showError]);
 
   // Multiplayer WebSocket event bridge
   useEffect(() => {
@@ -210,12 +232,11 @@ export default function App() {
         setMatchSide(event.yourSide);
         setMatchState(event.state);
       } else if (event.type === 'error' || event.type === 'action_rejected') {
-        setMpError(event.type === 'error' ? event.message : event.error);
-        window.setTimeout(() => setMpError(''), 3200);
+        showError(event.type === 'error' ? event.message : event.error);
       }
     });
     return unsub;
-  }, []);
+  }, [showError]);
 
   // Local AI turn driver (ONLY for solo Practice & Guild Raid Boss modes)
   useEffect(() => {
@@ -227,7 +248,11 @@ export default function App() {
         if (!prev || prev.status !== 'active' || prev.activeSide !== 'p2') return prev;
         const clone: GameState = structuredClone(prev);
         const aiAction = computeNextAiAction(clone, 'p2');
-        return applyGameAction(clone, 'p2', aiAction).state;
+        const res = applyGameAction(clone, 'p2', aiAction);
+        if (!res.ok) {
+          return applyGameAction(clone, 'p2', { type: 'end_turn' }).state;
+        }
+        return res.state;
       });
     }, 680);
     return () => window.clearTimeout(timer);
@@ -236,6 +261,8 @@ export default function App() {
   // Persist finished match result to Firestore once
   useEffect(() => {
     if (!matchState || matchState.status !== 'finished') return;
+    // Wait briefly if the player is signed in and their profile is still loading
+    if (authUser && !profile) return;
     if (recordedMatchIdRef.current === matchState.roomId) return;
     recordedMatchIdRef.current = matchState.roomId;
 
@@ -249,8 +276,8 @@ export default function App() {
     const oppSide = matchSide === 'p1' ? 'p2' : 'p1';
     const damageDealt =
       matchState.mode === 'raid'
-        ? Math.max(5, matchState.raidDamageDealt ?? 0)
-        : Math.max(1, matchState[oppSide].maxHp - matchState[oppSide].hp);
+        ? Math.max(0, matchState.raidDamageDealt ?? 0)
+        : Math.max(0, matchState[oppSide].maxHp - matchState[oppSide].hp);
 
     if (profile && authUser) {
       void recordMatchResult({
@@ -263,16 +290,25 @@ export default function App() {
         turns: matchState.turnNumber,
         damageDealt,
         quests,
-      }).then((res) => {
-        setProfile(res.profile);
-        setQuests(res.quests);
-        setResultSummary({
-          mmrDelta: res.mmrDelta,
-          goldEarned: result === 'win' ? 35 : 10,
-          raidDamage: matchState.mode === 'raid' ? damageDealt : undefined,
+      })
+        .then((res) => {
+          setProfile(res.profile);
+          setQuests(res.quests);
+          setResultSummary({
+            mmrDelta: res.mmrDelta,
+            goldEarned: result === 'win' ? 35 : 10,
+            raidDamage: matchState.mode === 'raid' ? damageDealt : undefined,
+          });
+          void refreshAccountData(authUser).catch(() => {});
+        })
+        .catch(() => {
+          showError('Could not save match result to your account.');
+          setResultSummary({
+            mmrDelta: 0,
+            goldEarned: result === 'win' ? 35 : 10,
+            raidDamage: matchState.mode === 'raid' ? damageDealt : undefined,
+          });
         });
-        void refreshAccountData(authUser);
-      });
     } else {
       setResultSummary({
         mmrDelta: 0,
@@ -280,15 +316,14 @@ export default function App() {
         raidDamage: matchState.mode === 'raid' ? damageDealt : undefined,
       });
     }
-  }, [matchState, matchSide, profile, authUser, quests, refreshAccountData]);
+  }, [matchState, matchSide, profile, authUser, quests, refreshAccountData, showError]);
 
   const handleSignIn = async () => {
     try {
       audio.buttonClick();
       await signInWithPopup(auth, googleProvider);
     } catch {
-      setMpError('Google sign-in was cancelled or blocked.');
-      window.setTimeout(() => setMpError(''), 3000);
+      showError('Google sign-in was cancelled or blocked.');
     }
   };
 
@@ -412,13 +447,16 @@ export default function App() {
           if (!prev) return prev;
           const clone: GameState = structuredClone(prev);
           const res = applyGameAction(clone, 'p1', action);
+          if (!res.ok && res.error) {
+            showError(res.error, 2200);
+          }
           return res.state;
         });
       } else {
         multiplayer.sendGameAction(action);
       }
     },
-    [isLocalMatch],
+    [isLocalMatch, showError],
   );
 
   const handleSaveDeck = async (deck: {
@@ -610,7 +648,11 @@ export default function App() {
               onExit={() => setMatchState(null)}
               onPlayAgain={() => {
                 if (isLocalMatch) {
-                  startLocalMatch(matchState.mode, matchState.p2.name);
+                  if (matchState.mode === 'raid' && currentGuild) {
+                    startLocalMatch('raid', currentGuild.raidBossName, currentGuild.raidBossHp, currentGuild.raidBossMaxHp);
+                  } else {
+                    startLocalMatch(matchState.mode, matchState.p2.name);
+                  }
                 } else {
                   setMatchState(null);
                   setTab('play');
@@ -722,7 +764,10 @@ export default function App() {
                         <span>Searching {queueMode} queue for a live opponent…</span>
                         <button
                           type="button"
-                          onClick={() => multiplayer.leaveQueue()}
+                          onClick={() => {
+                            multiplayer.leaveQueue();
+                            setQueueMode(null);
+                          }}
                           className="underline hover:text-white"
                         >
                           Cancel

@@ -3,7 +3,7 @@ import path from 'path';
 import { fileURLToPath } from 'url';
 import express from 'express';
 import { WebSocketServer, WebSocket } from 'ws';
-import { HEROES } from './src/shared/cards.ts';
+import { ALL_CARDS_MAP, HEROES } from './src/shared/cards.ts';
 import { getActiveWeeklyExpansion, getIsoWeekKey } from './src/shared/expansions.ts';
 import {
   applyGameAction,
@@ -37,6 +37,7 @@ interface RoomSession {
   playerIds: { p1: string; p2: string | null };
   hostMeta?: { name: string; heroClass: HeroClassId; deckIds: string[] };
   turnTimer: ReturnType<typeof setTimeout> | null;
+  cleanupTimer: ReturnType<typeof setTimeout> | null;
 }
 
 const clients = new Map<WebSocket, { clientId: string; roomId: string | null; side: 'p1' | 'p2' | null }>();
@@ -125,19 +126,57 @@ function broadcastRoomState(room: RoomSession): void {
   }
   if (room.state.status === 'finished') {
     clearRoomTimer(room);
-    setTimeout(() => {
-      if (room.roomCode) roomCodes.delete(room.roomCode);
-      rooms.delete(room.roomId);
-      broadcastPresence();
-    }, 30000);
+    if (!room.cleanupTimer) {
+      room.cleanupTimer = setTimeout(() => {
+        if (room.roomCode) roomCodes.delete(room.roomCode);
+        rooms.delete(room.roomId);
+        broadcastPresence();
+      }, 30000);
+    }
+    if (room.sockets.p1) {
+      const m1 = clients.get(room.sockets.p1);
+      if (m1 && m1.roomId === room.roomId) { m1.roomId = null; m1.side = null; }
+    }
+    if (room.sockets.p2) {
+      const m2 = clients.get(room.sockets.p2);
+      if (m2 && m2.roomId === room.roomId) { m2.roomId = null; m2.side = null; }
+    }
+  }
+}
+
+function cleanupWaitingPrivateRoom(ws: WebSocket): void {
+  const meta = clients.get(ws);
+  if (!meta?.roomId) return;
+  const room = rooms.get(meta.roomId);
+  if (room && room.state === null && room.sockets.p1 === ws) {
+    if (room.roomCode) roomCodes.delete(room.roomCode);
+    rooms.delete(room.roomId);
+    meta.roomId = null;
+    meta.side = null;
   }
 }
 
 function sanitizeDeck(heroClass: HeroClassId, deckIds: unknown): string[] {
-  if (Array.isArray(deckIds) && deckIds.length >= 10 && deckIds.length <= 20) {
-    return deckIds.filter((id): id is string => typeof id === 'string');
+  if (!Array.isArray(deckIds) || deckIds.length < 10 || deckIds.length > 20) {
+    return [...HEROES[heroClass].starterDeckIds];
   }
-  return [...HEROES[heroClass].starterDeckIds];
+  const counts = new Map<string, number>();
+  const valid: string[] = [];
+  for (const raw of deckIds) {
+    if (typeof raw !== 'string') continue;
+    const def = ALL_CARDS_MAP[raw];
+    if (!def || def.id === 'noir_drone' || def.id === 'brass_squire') continue;
+    if (def.cardClass !== 'neutral' && def.cardClass !== heroClass) continue;
+    const maxCopies = def.rarity === 'legendary' ? 1 : 2;
+    const current = counts.get(def.id) ?? 0;
+    if (current >= maxCopies) continue;
+    counts.set(def.id, current + 1);
+    valid.push(def.id);
+  }
+  if (valid.length < 10 || valid.length > 20) {
+    return [...HEROES[heroClass].starterDeckIds];
+  }
+  return valid;
 }
 
 function sanitizeHero(hero: unknown): HeroClassId {
@@ -174,6 +213,7 @@ function tryMatchmaking(mode: 'ranked' | 'multiplayer'): void {
       sockets: { p1: p1.socket, p2: p2.socket },
       playerIds: { p1: p1.clientId, p2: p2.clientId },
       turnTimer: null,
+      cleanupTimer: null,
     };
     rooms.set(roomId, room);
 
@@ -207,7 +247,7 @@ async function startServer(): Promise<void> {
   });
 
   const server = http.createServer(app);
-  const wss = new WebSocketServer({ server, path: '/ws' });
+  const wss = new WebSocketServer({ server, path: '/ws', maxPayload: 64 * 1024 });
 
   wss.on('connection', (ws: WebSocket) => {
     const clientId = `c_${Math.random().toString(36).slice(2, 10)}`;
@@ -229,17 +269,17 @@ async function startServer(): Promise<void> {
 
       if (type === 'identify' && typeof msg.clientId === 'string' && msg.clientId.length <= 128) {
         meta.clientId = msg.clientId;
-        // Attempt reconnect if player belongs to an active room
+        // Attempt reconnect ONLY if that player's seat is currently disconnected
         for (const room of rooms.values()) {
           if (room.state?.status === 'active') {
-            if (room.playerIds.p1 === meta.clientId) {
+            if (room.playerIds.p1 === meta.clientId && (!room.sockets.p1 || room.sockets.p1.readyState !== WebSocket.OPEN)) {
               room.sockets.p1 = ws;
               meta.roomId = room.roomId;
               meta.side = 'p1';
               broadcastRoomState(room);
               return;
             }
-            if (room.playerIds.p2 === meta.clientId) {
+            if (room.playerIds.p2 === meta.clientId && (!room.sockets.p2 || room.sockets.p2.readyState !== WebSocket.OPEN)) {
               room.sockets.p2 = ws;
               meta.roomId = room.roomId;
               meta.side = 'p2';
@@ -253,6 +293,7 @@ async function startServer(): Promise<void> {
 
       if (type === 'queue_join') {
         removeFromQueues(ws);
+        cleanupWaitingPrivateRoom(ws);
         const mode: 'ranked' | 'multiplayer' = msg.mode === 'ranked' ? 'ranked' : 'multiplayer';
         const heroClass = sanitizeHero(msg.heroClass);
         const deckIds = sanitizeDeck(heroClass, msg.deckIds);
@@ -282,6 +323,7 @@ async function startServer(): Promise<void> {
 
       if (type === 'create_room') {
         removeFromQueues(ws);
+        cleanupWaitingPrivateRoom(ws);
         const heroClass = sanitizeHero(msg.heroClass);
         const deckIds = sanitizeDeck(heroClass, msg.deckIds);
         const name = String(msg.name || 'Host').slice(0, 32);
@@ -296,6 +338,7 @@ async function startServer(): Promise<void> {
           playerIds: { p1: meta.clientId, p2: null },
           hostMeta: { name, heroClass, deckIds },
           turnTimer: null,
+          cleanupTimer: null,
         };
         rooms.set(roomId, room);
         roomCodes.set(roomCode, roomId);
@@ -308,11 +351,16 @@ async function startServer(): Promise<void> {
 
       if (type === 'join_room') {
         removeFromQueues(ws);
+        cleanupWaitingPrivateRoom(ws);
         const code = String(msg.roomCode || '').trim().toUpperCase();
         const roomId = roomCodes.get(code);
         const room = roomId ? rooms.get(roomId) : undefined;
         if (!room || room.state !== null || !room.hostMeta) {
           sendJson(ws, { type: 'error', message: 'Room code not found or already in progress.' });
+          return;
+        }
+        if (room.sockets.p1 === ws || room.playerIds.p1 === meta.clientId) {
+          sendJson(ws, { type: 'error', message: 'You cannot join your own room.' });
           return;
         }
         const heroClass = sanitizeHero(msg.heroClass);
@@ -361,7 +409,7 @@ async function startServer(): Promise<void> {
         }
         room.state = result.state;
         broadcastRoomState(room);
-        if (action.type === 'end_turn' || room.state.status === 'active') {
+        if (action.type === 'end_turn' && room.state.status === 'active') {
           scheduleTurnTimeout(room);
         }
         return;

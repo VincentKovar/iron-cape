@@ -354,19 +354,17 @@ export async function recordMatchResult(params: {
       : result === 'loss'
         ? -20
         : 0
-    : result === 'win'
-      ? 8
-      : 0;
+    : 0;
 
   const newMmr = Math.max(0, Math.min(5000, profile.mmr + mmrDelta));
   const rank = computeRankFromMmr(newMmr);
   const newWins = profile.wins + (result === 'win' ? 1 : 0);
   const newLosses = profile.losses + (result === 'loss' ? 1 : 0);
-  const newStreak = result === 'win' ? profile.winStreak + 1 : 0;
+  const newStreak = isRanked ? (result === 'win' ? profile.winStreak + 1 : 0) : profile.winStreak;
   const goldGain = result === 'win' ? 35 : 10;
   const newGold = Math.min(1000000, profile.gold + goldGain);
 
-  const matchId = `m_${profile.uid.slice(0, 6)}_${Date.now().toString(36)}`;
+  const matchId = `m_${profile.uid.slice(0, 6)}_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 5)}`;
   try {
     const batch = writeBatch(db);
     batch.update(doc(db, 'profiles', profile.uid), {
@@ -402,8 +400,8 @@ export async function recordMatchResult(params: {
         if (q.questKey === 'win_ranked' && result === 'win' && (mode === 'ranked' || mode === 'multiplayer')) {
           nextProgress += 1;
         }
-        if (q.questKey === 'deal_raid_damage') {
-          nextProgress += Math.max(1, Math.round(params.damageDealt));
+        if (q.questKey === 'deal_raid_damage' && params.damageDealt > 0) {
+          nextProgress += Math.round(params.damageDealt);
         }
         nextProgress = Math.min(q.target, nextProgress);
         if (nextProgress !== q.progress) {
@@ -418,8 +416,8 @@ export async function recordMatchResult(params: {
 
     await batch.commit();
 
-    if (profile.guildId && (mode === 'raid' || result === 'win')) {
-      const dmg = mode === 'raid' ? Math.max(10, Math.min(400, Math.round(params.damageDealt))) : 0;
+    if (profile.guildId && ((mode === 'raid' && params.damageDealt > 0) || result === 'win')) {
+      const dmg = mode === 'raid' ? Math.max(0, Math.min(400, Math.round(params.damageDealt))) : 0;
       await contributeToGuild(
         profile.guildId,
         profile.uid,
@@ -637,15 +635,23 @@ export async function createGuild(params: {
 }
 
 export async function joinGuild(guild: GuildSummary, profile: PlayerProfile): Promise<void> {
+  if (guild.memberCount >= 50) {
+    throw new Error('This guild is already full (50/50 members).');
+  }
   try {
+    const gSnap = await getDoc(doc(db, 'guilds', guild.id));
+    if (!gSnap.exists()) throw new Error('Guild no longer exists.');
+    const liveCount = Number(gSnap.data().memberCount ?? guild.memberCount);
+    if (liveCount >= 50) throw new Error('This guild is already full (50/50 members).');
+
     await updateDoc(doc(db, 'guilds', guild.id), {
-      memberCount: Math.min(50, guild.memberCount + 1),
+      memberCount: liveCount + 1,
       updatedAt: serverTimestamp(),
     });
     await setDoc(doc(db, 'guilds', guild.id, 'members', profile.uid), {
       uid: profile.uid,
       displayName: profile.displayName,
-      role: 'member',
+      role: gSnap.data().leaderId === profile.uid ? 'leader' : 'member',
       contribution: 0,
       raidDamage: 0,
       joinedAt: serverTimestamp(),
@@ -655,7 +661,7 @@ export async function joinGuild(guild: GuildSummary, profile: PlayerProfile): Pr
       guildId: guild.id,
       updatedAt: serverTimestamp(),
     });
-    await setDoc(doc(db, 'guilds', guild.id, 'logs', `log_${Date.now().toString(36)}`), {
+    await setDoc(doc(db, 'guilds', guild.id, 'logs', `log_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 5)}`), {
       guildId: guild.id,
       actorId: profile.uid,
       actorName: profile.displayName,
@@ -672,7 +678,9 @@ export async function joinGuild(guild: GuildSummary, profile: PlayerProfile): Pr
 export async function leaveGuild(guild: GuildSummary, profile: PlayerProfile): Promise<void> {
   try {
     await deleteDoc(doc(db, 'guilds', guild.id, 'members', profile.uid));
-    if (guild.memberCount > 1) {
+    if (guild.memberCount <= 1 && guild.leaderId === profile.uid) {
+      await deleteDoc(doc(db, 'guilds', guild.id));
+    } else if (guild.memberCount > 1) {
       await updateDoc(doc(db, 'guilds', guild.id), {
         memberCount: Math.max(1, guild.memberCount - 1),
         updatedAt: serverTimestamp(),

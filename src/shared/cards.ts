@@ -458,7 +458,7 @@ export const CARDS: CardDefinition[] = [
     originYear: 1939,
     spriteKey: 'stardust',
     accentColor: '#f0bc63',
-    surgeEffect: { kind: 'damage_random_enemy', value: 5 },
+    surgeEffect: { kind: 'damage_random_enemy', value: 3 },
   },
 
   // === FANTOMAH (Tempo / Removal / Revenge) ===

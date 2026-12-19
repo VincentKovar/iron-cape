@@ -24,6 +24,7 @@ class MultiplayerClient {
   private clientId: string = '';
   private reconnectTimer: number | null = null;
   private shouldReconnect = true;
+  private pendingMessages: Array<Record<string, unknown>> = [];
 
   public subscribe(listener: (event: SocketEvent) => void): () => void {
     this.listeners.add(listener);
@@ -55,7 +56,11 @@ class MultiplayerClient {
 
       ws.onopen = () => {
         if (this.clientId) {
-          this.send({ type: 'identify', clientId: this.clientId });
+          this.sendNow({ type: 'identify', clientId: this.clientId });
+        }
+        while (this.pendingMessages.length > 0 && ws.readyState === WebSocket.OPEN) {
+          const next = this.pendingMessages.shift();
+          if (next) this.sendNow(next);
         }
         this.emit({ type: 'connected' });
       };
@@ -134,6 +139,7 @@ class MultiplayerClient {
 
   public disconnect(): void {
     this.shouldReconnect = false;
+    this.pendingMessages = [];
     if (this.reconnectTimer !== null) {
       window.clearTimeout(this.reconnectTimer);
       this.reconnectTimer = null;
@@ -142,9 +148,19 @@ class MultiplayerClient {
     this.ws = null;
   }
 
-  private send(payload: Record<string, unknown>): void {
+  private sendNow(payload: Record<string, unknown>): void {
     if (!this.ws || this.ws.readyState !== WebSocket.OPEN) return;
     this.ws.send(JSON.stringify(payload));
+  }
+
+  private send(payload: Record<string, unknown>): void {
+    if (this.ws && this.ws.readyState === WebSocket.OPEN) {
+      this.sendNow(payload);
+      return;
+    }
+    if (this.pendingMessages.length < 20) {
+      this.pendingMessages.push(payload);
+    }
   }
 
   public joinQueue(params: {

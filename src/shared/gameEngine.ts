@@ -84,16 +84,7 @@ export function drawCard(state: GameState, side: 'p1' | 'p2', events: GameEvent[
   const player = state[side];
   if (player.deck.length === 0) {
     player.fatigue += 1;
-    applyDamageToHero(state, side, player.fatigue, events, 'fatigue');
-    events.push(
-      makeEvent({
-        type: 'damage',
-        actorSide: side,
-        targetId: getHeroTargetId(side),
-        amount: player.fatigue,
-        text: `Fatigue -${player.fatigue}`,
-      }),
-    );
+    applyDamageToHero(state, side, player.fatigue, events, 'fatigue', `Fatigue -${player.fatigue}`);
     return;
   }
   const cardId = player.deck.shift()!;
@@ -118,6 +109,7 @@ function applyDamageToHero(
   amount: number,
   events: GameEvent[],
   sourceId?: string,
+  text?: string,
 ): number {
   const player = state[side];
   let remaining = Math.max(0, amount);
@@ -139,6 +131,7 @@ function applyDamageToHero(
       sourceId,
       targetId: getHeroTargetId(side),
       amount,
+      text,
     }),
   );
 
@@ -444,6 +437,31 @@ function applyOverclock(
   }
 }
 
+function isValidTargetId(
+  state: GameState,
+  casterSide: 'p1' | 'p2',
+  targetId: string | undefined,
+  mode: 'any' | 'enemy' | 'enemy_minion' | 'friendly_minion',
+): boolean {
+  if (!targetId) return false;
+  const opp = otherSide(casterSide);
+  if (mode === 'enemy_minion') {
+    return state[opp].board.some((m) => m.uid === targetId);
+  }
+  if (mode === 'friendly_minion') {
+    return state[casterSide].board.some((m) => m.uid === targetId);
+  }
+  if (mode === 'enemy') {
+    return targetId === getHeroTargetId(opp) || state[opp].board.some((m) => m.uid === targetId);
+  }
+  return (
+    targetId === getHeroTargetId(opp) ||
+    targetId === getHeroTargetId(casterSide) ||
+    state[opp].board.some((m) => m.uid === targetId) ||
+    state[casterSide].board.some((m) => m.uid === targetId)
+  );
+}
+
 function resolveTargetDamage(
   state: GameState,
   casterSide: 'p1' | 'p2',
@@ -527,8 +545,8 @@ export function applyGameAction(
     if (player.heroPowerUsed) return { ok: false, error: 'Hero power already used this turn.', state };
     if (player.mana < hero.powerCost) return { ok: false, error: 'Not enough Brass.', state };
 
-    if (hero.powerNeedsTarget !== 'none' && !action.targetId) {
-      return { ok: false, error: 'Select a target for your hero power.', state };
+    if (hero.powerNeedsTarget !== 'none' && !isValidTargetId(state, side, action.targetId, hero.powerNeedsTarget)) {
+      return { ok: false, error: 'Select a valid target for your hero power.', state };
     }
 
     player.mana -= hero.powerCost;
@@ -573,18 +591,28 @@ export function applyGameAction(
       return { ok: false, error: 'Your board is full.', state };
     }
 
-    // Validate required targets gracefully (auto-fallback if no legal minion targets on play)
+    // Validate required targets strictly before consuming card/Brass
     let resolvedTarget = action.targetId;
     if (def.needsTarget === 'enemy_minion') {
-      const targetValid = opponent.board.some((m) => m.uid === resolvedTarget);
-      if (!targetValid) return { ok: false, error: 'Select an enemy unit.', state };
+      if (!isValidTargetId(state, side, resolvedTarget, 'enemy_minion')) {
+        return { ok: false, error: 'Select an enemy unit.', state };
+      }
     } else if (def.needsTarget === 'friendly_minion') {
-      const targetValid = player.board.some((m) => m.uid === resolvedTarget);
-      if (!targetValid) return { ok: false, error: 'Select a friendly unit.', state };
-    } else if (def.needsTarget === 'any' && def.type === 'spell' && !resolvedTarget) {
-      return { ok: false, error: 'Select a target.', state };
-    } else if (def.needsTarget === 'any' && def.type === 'minion' && !resolvedTarget) {
-      resolvedTarget = getHeroTargetId(oppSide);
+      if (!isValidTargetId(state, side, resolvedTarget, 'friendly_minion')) {
+        return { ok: false, error: 'Select a friendly unit.', state };
+      }
+    } else if (def.needsTarget === 'enemy') {
+      if (!isValidTargetId(state, side, resolvedTarget, 'enemy')) {
+        return { ok: false, error: 'Select an enemy target.', state };
+      }
+    } else if (def.needsTarget === 'any' && def.type === 'spell') {
+      if (!isValidTargetId(state, side, resolvedTarget, 'any')) {
+        return { ok: false, error: 'Select a valid target.', state };
+      }
+    } else if (def.needsTarget === 'any' && def.type === 'minion') {
+      if (!isValidTargetId(state, side, resolvedTarget, 'any')) {
+        resolvedTarget = getHeroTargetId(oppSide);
+      }
     }
 
     player.hand.splice(idx, 1);
@@ -613,9 +641,9 @@ export function applyGameAction(
         if (s.kind === 'damage_enemy_hero') {
           applyDamageToHero(state, oppSide, s.value, events, instance.uid);
         } else if (s.kind === 'damage_random_enemy') {
-          applyDamageToHero(state, oppSide, 3, events, instance.uid);
+          applyDamageToHero(state, oppSide, s.value, events, instance.uid);
           for (const m of opponent.board) {
-            applyDamageToMinion(state, oppSide, m.uid, 3, events, instance.uid);
+            applyDamageToMinion(state, oppSide, m.uid, s.value, events, instance.uid);
           }
         } else if (s.kind === 'damage_target' && resolvedTarget) {
           resolveTargetDamage(state, side, resolvedTarget, s.value, events, instance.uid);
@@ -846,23 +874,20 @@ export function computeNextAiAction(state: GameState, side: 'p1' | 'p2'): Client
  * Redacts opponent's secret hand card IDs before sending over the network.
  */
 export function sanitizeStateForSide(state: GameState, side: 'p1' | 'p2'): GameState {
-  const opp = otherSide(side);
+  const redactPlayer = (p: PlayerState): PlayerState => ({
+    ...p,
+    hand: p.hand.map((h) => ({ uid: h.uid, cardId: 'card_back' })),
+    deck: p.deck.map(() => 'card_back'),
+  });
+  const sanitizedEvents = state.lastEvents.map((ev) =>
+    ev.type === 'draw' && ev.actorSide !== side
+      ? { ...ev, cardId: undefined, cardName: undefined }
+      : ev,
+  );
   return {
     ...state,
-    p1: side === 'p1' ? state.p1 : {
-      ...state.p1,
-      hand: state.p1.hand.map((h) => ({ uid: h.uid, cardId: 'card_back' })),
-      deck: state.p1.deck.map(() => 'card_back'),
-    },
-    p2: side === 'p2' ? state.p2 : {
-      ...state.p2,
-      hand: state.p2.hand.map((h) => ({ uid: h.uid, cardId: 'card_back' })),
-      deck: state.p2.deck.map(() => 'card_back'),
-    },
-    [opp]: {
-      ...state[opp],
-      hand: state[opp].hand.map((h) => ({ uid: h.uid, cardId: 'card_back' })),
-      deck: state[opp].deck.map(() => 'card_back'),
-    },
+    p1: side === 'p1' ? state.p1 : redactPlayer(state.p1),
+    p2: side === 'p2' ? state.p2 : redactPlayer(state.p2),
+    lastEvents: sanitizedEvents,
   };
 }

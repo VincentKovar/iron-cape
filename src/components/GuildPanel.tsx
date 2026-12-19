@@ -36,16 +36,53 @@ export function GuildPanel({
   const [tag, setTag] = useState('');
   const [motto, setMotto] = useState('');
   const [busy, setBusy] = useState(false);
+  const [guildError, setGuildError] = useState('');
 
   const handleCreate = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!name.trim() || !tag.trim()) return;
+    const cleanName = name.trim();
+    const cleanTag = tag.trim().toUpperCase().replace(/[^A-Z0-9]/g, '');
+    if (cleanName.length < 2) {
+      setGuildError('Guild name must be at least 2 characters.');
+      return;
+    }
+    if (cleanTag.length < 2 || cleanTag.length > 6) {
+      setGuildError('Squad tag must be 2 to 6 letters or numbers.');
+      return;
+    }
+    setGuildError('');
     setBusy(true);
     try {
-      await onCreateGuild(name.trim(), tag.trim().toUpperCase(), motto.trim());
+      await onCreateGuild(cleanName, cleanTag, motto.trim());
       setName('');
       setTag('');
       setMotto('');
+    } catch {
+      setGuildError('Could not charter guild right now. Please try again.');
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const handleJoin = async (g: GuildSummary) => {
+    setGuildError('');
+    setBusy(true);
+    try {
+      await onJoinGuild(g);
+    } catch (err) {
+      setGuildError(err instanceof Error && err.message.includes('full') ? err.message : 'Could not join guild right now.');
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const handleLeave = async () => {
+    setGuildError('');
+    setBusy(true);
+    try {
+      await onLeaveGuild();
+    } catch {
+      setGuildError('Could not leave guild right now.');
     } finally {
       setBusy(false);
     }
@@ -86,14 +123,19 @@ export function GuildPanel({
         {currentGuild && (
           <button
             type="button"
-            onClick={() => void onLeaveGuild()}
-            className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg bg-[#161c24] border border-white/10 text-xs font-medium text-[#c8c0af] hover:text-[#ff9c9c] hover:border-[#c93b3b]/50"
+            disabled={busy}
+            onClick={() => void handleLeave()}
+            className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg bg-[#161c24] border border-white/10 text-xs font-medium text-[#c8c0af] hover:text-[#ff9c9c] hover:border-[#c93b3b]/50 disabled:opacity-60"
           >
             <LogOut className="w-3.5 h-3.5" />
             Leave Guild
           </button>
         )}
       </div>
+
+      {guildError && (
+        <p className="text-xs text-[#ff8a8a] font-medium">{guildError}</p>
+      )}
 
       {currentGuild ? (
         <div className="grid grid-cols-1 lg:grid-cols-[1.35fr_1fr] gap-6">
@@ -220,8 +262,9 @@ export function GuildPanel({
                     </div>
                     <button
                       type="button"
-                      onClick={() => void onJoinGuild(g)}
-                      className="px-4 py-1.5 rounded-lg bg-[#d99b38] hover:bg-[#f0bc63] text-[#0e1217] font-semibold text-xs whitespace-nowrap"
+                      disabled={busy}
+                      onClick={() => void handleJoin(g)}
+                      className="px-4 py-1.5 rounded-lg bg-[#d99b38] hover:bg-[#f0bc63] text-[#0e1217] font-semibold text-xs whitespace-nowrap disabled:opacity-60"
                     >
                       Join
                     </button>
@@ -242,6 +285,7 @@ export function GuildPanel({
                 <input
                   type="text"
                   required
+                  minLength={2}
                   maxLength={36}
                   value={name}
                   onChange={(e) => setName(e.target.value)}
@@ -254,6 +298,7 @@ export function GuildPanel({
                 <input
                   type="text"
                   required
+                  minLength={2}
                   maxLength={6}
                   value={tag}
                   onChange={(e) => setTag(e.target.value.toUpperCase().replace(/[^A-Z0-9]/g, ''))}

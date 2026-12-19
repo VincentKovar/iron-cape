@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   Check,
   Filter,
@@ -94,11 +94,24 @@ export function DeckBuilder({
   const [inspectedCard, setInspectedCard] = useState<CardDefinition | null>(CARDS[0]);
   const [saving, setSaving] = useState(false);
   const [toast, setToast] = useState('');
+  const toastTimerRef = useRef<number | null>(null);
 
   const showToast = (msg: string) => {
     setToast(msg);
-    window.setTimeout(() => setToast(''), 2400);
+    if (toastTimerRef.current !== null) {
+      window.clearTimeout(toastTimerRef.current);
+    }
+    toastTimerRef.current = window.setTimeout(() => {
+      toastTimerRef.current = null;
+      setToast('');
+    }, 2600);
   };
+
+  useEffect(() => {
+    return () => {
+      if (toastTimerRef.current !== null) window.clearTimeout(toastTimerRef.current);
+    };
+  }, []);
 
   const countMap = useMemo(() => {
     const map: Record<string, number> = {};
@@ -225,6 +238,16 @@ export function DeckBuilder({
       showToast('Add at least 10 cards before saving.');
       return;
     }
+    if (deckFormat === 'Weekly') {
+      const illegal = deckCards.some((id) => {
+        const c = getCardById(id);
+        return c.expansion !== 'core' && c.expansion !== activeExp.id;
+      });
+      if (illegal) {
+        showToast(`Weekly format only allows Core and ${activeExp.name} cards.`);
+        return;
+      }
+    }
     setSaving(true);
     try {
       await onSaveDeck({
@@ -235,6 +258,8 @@ export function DeckBuilder({
         format: deckFormat,
       });
       showToast(isSignedIn ? 'Deck saved to your account.' : 'Deck saved locally.');
+    } catch {
+      showToast('Could not save deck. Please try again.');
     } finally {
       setSaving(false);
     }
@@ -427,7 +452,7 @@ export function DeckBuilder({
                   key={card.id}
                   card={card}
                   count={count}
-                  disabled={count >= maxCopies && deckCards.length >= 20}
+                  disabled={count >= maxCopies || deckCards.length >= 20}
                   onMouseEnter={() => setInspectedCard(card)}
                   onClick={() => handleAddCard(card)}
                 />

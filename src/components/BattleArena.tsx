@@ -86,14 +86,34 @@ export function BattleArena({
 
   const seenEventIdsRef = useRef<Set<string>>(new Set());
   const lastFuseSecRef = useRef<number>(99);
+  const timersRef = useRef<number[]>([]);
+
+  const scheduleTimeout = (fn: () => void, ms: number) => {
+    const id = window.setTimeout(() => {
+      timersRef.current = timersRef.current.filter((t) => t !== id);
+      fn();
+    }, ms);
+    timersRef.current.push(id);
+  };
+
+  useEffect(() => {
+    return () => {
+      timersRef.current.forEach((id) => window.clearTimeout(id));
+      timersRef.current = [];
+    };
+  }, []);
 
   // Countdown turn timer fuse
   useEffect(() => {
+    if (state.status !== 'active') {
+      setTimeLeftMs(0);
+      return;
+    }
     const tick = () => {
       const rem = Math.max(0, state.turnEndsAt - Date.now());
       setTimeLeftMs(rem);
       const sec = Math.ceil(rem / 1000);
-      if (state.status === 'active' && isMyTurn && sec <= 10 && sec > 0 && sec !== lastFuseSecRef.current) {
+      if (isMyTurn && sec <= 10 && sec > 0 && sec !== lastFuseSecRef.current) {
         lastFuseSecRef.current = sec;
         audio.fuseTick();
       }
@@ -115,11 +135,21 @@ export function BattleArena({
   // Keyboard shortcuts: Escape cancels targeting, E ends turn
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
+      if (e.target instanceof HTMLElement && /^(INPUT|TEXTAREA|SELECT)$/.test(e.target.tagName)) {
+        return;
+      }
       if (e.key === 'Escape') {
         setSelectedCardUid(null);
         setSelectedAttackerId(null);
         setHeroPowerTargeting(false);
-      } else if ((e.key === 'e' || e.key === 'E') && isMyTurn) {
+      } else if (
+        (e.key === 'e' || e.key === 'E') &&
+        !e.repeat &&
+        !e.ctrlKey &&
+        !e.metaKey &&
+        !e.altKey &&
+        isMyTurn
+      ) {
         audio.buttonClick();
         onAction({ type: 'end_turn' });
       }
@@ -140,7 +170,7 @@ export function BattleArena({
         const label = ev.actorSide === yourSide ? 'Your Turn' : `${opp.name}'s Turn`;
         setTurnBanner(label);
         audio.turnStart();
-        window.setTimeout(() => setTurnBanner(null), 1150);
+        scheduleTimeout(() => setTurnBanner(null), 1150);
       } else if (ev.type === 'draw' && ev.actorSide === yourSide) {
         audio.cardDraw();
       } else if (ev.type === 'card_played') {
@@ -150,24 +180,24 @@ export function BattleArena({
         } else {
           audio.cardSlam();
           setShaking(true);
-          window.setTimeout(() => setShaking(false), 300);
+          scheduleTimeout(() => setShaking(false), 300);
         }
       } else if (ev.type === 'attack') {
         if (ev.sourceId) {
           setLungingId(ev.sourceId);
-          window.setTimeout(() => setLungingId(null), 380);
+          scheduleTimeout(() => setLungingId(null), 380);
         }
       } else if (ev.type === 'damage') {
         const amt = ev.amount ?? 1;
         audio.attackHit(amt);
         if (amt >= 4) {
           setShaking(true);
-          window.setTimeout(() => setShaking(false), 320);
+          scheduleTimeout(() => setShaking(false), 320);
         }
         if (ev.targetId) {
           const tid = ev.targetId;
           setFlashingIds((prev) => ({ ...prev, [tid]: true }));
-          window.setTimeout(() => {
+          scheduleTimeout(() => {
             setFlashingIds((prev) => {
               const next = { ...prev };
               delete next[tid];
@@ -175,34 +205,35 @@ export function BattleArena({
             });
           }, 290);
           const fid = `fl_${ev.id}`;
-          setFloaters((prev) => [...prev, { id: fid, targetId: tid, text: `-${amt}`, color: '#ff6b6b' }]);
-          window.setTimeout(() => setFloaters((prev) => prev.filter((f) => f.id !== fid)), 950);
+          const label = ev.text || `-${amt}`;
+          setFloaters((prev) => [...prev, { id: fid, targetId: tid, text: label, color: '#ff6b6b' }]);
+          scheduleTimeout(() => setFloaters((prev) => prev.filter((f) => f.id !== fid)), 950);
         }
       } else if (ev.type === 'heal' && ev.targetId) {
         audio.healChime();
         const fid = `fl_${ev.id}`;
         setFloaters((prev) => [...prev, { id: fid, targetId: ev.targetId!, text: `+${ev.amount ?? 1}`, color: '#52e0a1' }]);
-        window.setTimeout(() => setFloaters((prev) => prev.filter((f) => f.id !== fid)), 950);
+        scheduleTimeout(() => setFloaters((prev) => prev.filter((f) => f.id !== fid)), 950);
       } else if (ev.type === 'armor' && ev.targetId) {
         audio.armorGain();
         const fid = `fl_${ev.id}`;
         setFloaters((prev) => [...prev, { id: fid, targetId: ev.targetId!, text: `+${ev.amount ?? 1} Armor`, color: '#f0bc63' }]);
-        window.setTimeout(() => setFloaters((prev) => prev.filter((f) => f.id !== fid)), 950);
+        scheduleTimeout(() => setFloaters((prev) => prev.filter((f) => f.id !== fid)), 950);
       } else if (ev.type === 'shield_pop' && ev.targetId) {
         audio.shieldPop();
         const fid = `fl_${ev.id}`;
         setFloaters((prev) => [...prev, { id: fid, targetId: ev.targetId!, text: 'Shield!', color: '#70c4ff' }]);
-        window.setTimeout(() => setFloaters((prev) => prev.filter((f) => f.id !== fid)), 950);
+        scheduleTimeout(() => setFloaters((prev) => prev.filter((f) => f.id !== fid)), 950);
       } else if (ev.type === 'overclock') {
         audio.overclock();
         setTurnBanner('Overclock!');
-        window.setTimeout(() => setTurnBanner(null), 900);
+        scheduleTimeout(() => setTurnBanner(null), 900);
       } else if (ev.type === 'emote' && ev.actorSide && ev.text) {
         setEmoteBubble({ side: ev.actorSide, text: ev.text });
-        window.setTimeout(() => setEmoteBubble(null), 2200);
+        scheduleTimeout(() => setEmoteBubble(null), 2200);
       } else if (ev.type === 'game_over') {
         if (state.winnerSide === yourSide) audio.victory();
-        else audio.defeat();
+        else if (state.winnerSide !== 'draw') audio.defeat();
       }
     }
   }, [state.lastEvents, state.winnerSide, yourSide, opp.name]);

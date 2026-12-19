@@ -322,7 +322,11 @@ service cloud.firestore {
           memberId == request.auth.uid &&
           exists(/databases/$(database)/documents/guilds/$(guildId)) &&
           isValidGuildMember(incoming(), memberId) &&
-          incoming().joinedAt == request.time;
+          incoming().joinedAt == request.time &&
+          (
+            (incoming().role == 'member' && get(/databases/$(database)/documents/guilds/$(guildId)).data.leaderId != request.auth.uid) ||
+            (incoming().role == 'leader' && get(/databases/$(database)/documents/guilds/$(guildId)).data.leaderId == request.auth.uid)
+          );
         allow update: if isValidId(guildId) && isValidId(memberId) && isVerifiedUser() &&
           memberId == request.auth.uid &&
           exists(/databases/$(database)/documents/guilds/$(guildId)) &&

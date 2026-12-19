@@ -141,7 +141,7 @@ export function CardView({
         </>
       )}
 
-      {card.keywords.includes('guard') && (
+      {card.keywords.includes('guard') && !(typeof count === 'number' && count > 0) && (
         <div className="pointer-events-none absolute top-1.5 right-1.5 z-10 text-[#f0bc63] drop-shadow">
           <Shield className="w-3.5 h-3.5 fill-[#d99b38]/40" />
         </div>
