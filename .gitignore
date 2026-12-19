@@ -1,8 +1,46 @@
+# Dependencies
 node_modules/
+
+# Build outputs
 build/
 dist/
+server.js
 coverage/
-.DS_Store
-*.log
-.env*
+*.tsbuildinfo
+
+# Environment files & local secrets
+.env
+.env.*
+.env*.local
+*.local
 !.env.example
+
+# Keys, certificates, and credentials
+*.pem
+*.key
+*.p12
+*.pfx
+*.jks
+*.keystore
+service-account*.json
+*serviceAccount*.json
+credentials*.json
+client_secret*.json
+
+# Firebase local/debug artifacts
+.firebase/
+firebase-debug*.log
+firestore-debug*.log
+ui-debug.log
+firebase-export-*/
+# Uncomment if you populate Firebase config solely via .env in your own repo:
+# firebase-applet-config.json
+
+# Hosting / platform local caches
+.vercel/
+.netlify/
+
+# Logs & OS files
+*.log
+.DS_Store
+Thumbs.db
