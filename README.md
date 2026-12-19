@@ -1,7 +1,8 @@
 # Iron Cape
 
 **Iron Cape** is a fast-paced **1930s dieselpunk collectible card game** inspired by classic (~2015) Hearthstone. Command public domain Golden Age superheroes—reimagined in rich 1930s dieselpunk pixel art—aboard a dirigible zeppelin command deck with punchy card slams, floating damage popups, brass mana gears, and synthesized Web Audio sound effects.
-
+---
+<img width="1295" height="1027" alt="Screenshot 2026-12-19 at 9 37 54 AM" src="https://github.com/user-attachments/assets/b65f15f8-d50b-483d-87bc-5fc6b415cb47" />
 ---
 
 ## Quick Start: How to Play
