@@ -21,6 +21,8 @@ A fast-paced collectible card game inspired by classic (~2014) Hearthstone but r
 
 ---
 
+<img width="1296" height="1064" alt="Screenshot 2026-12-19 at 10 21 45 AM" src="https://github.com/user-attachments/assets/e263b49e-86ba-4a85-8c23-45c6d1fda9e0" />
+
 ## Heroes & Signature Powers
 
 | Hero | Role | Origin | Hero Power (2 Brass) |
