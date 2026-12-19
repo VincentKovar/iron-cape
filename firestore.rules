@@ -1,0 +1,359 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Global default-deny safety net
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isVerifiedUser() {
+      return isSignedIn() && request.auth.token.email_verified == true;
+    }
+
+    function isOwner(userId) {
+      return isSignedIn() && request.auth.uid == userId;
+    }
+
+    function isValidHeroClass(val) {
+      return val is string && val in ['stardust', 'fantomah', 'black_terror', 'miss_fury'];
+    }
+
+    function isValidRankTier(val) {
+      return val is string && val in ['Bronze', 'Silver', 'Gold', 'Platinum', 'Diamond', 'Legend'];
+    }
+
+    function isValidProfile(data) {
+      return data.keys().hasAll([
+          'uid', 'displayName', 'favoriteHeroId', 'mmr', 'rankTier',
+          'rankDivision', 'stars', 'wins', 'losses', 'winStreak',
+          'gold', 'dust', 'guildId', 'createdAt', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'uid', 'displayName', 'favoriteHeroId', 'mmr', 'rankTier',
+          'rankDivision', 'stars', 'wins', 'losses', 'winStreak',
+          'gold', 'dust', 'guildId', 'createdAt', 'updatedAt'
+        ]) &&
+        isValidId(data.uid) &&
+        data.uid == request.auth.uid &&
+        data.displayName is string && data.displayName.size() >= 1 && data.displayName.size() <= 40 &&
+        isValidHeroClass(data.favoriteHeroId) &&
+        data.mmr is number && data.mmr >= 0 && data.mmr <= 5000 &&
+        isValidRankTier(data.rankTier) &&
+        data.rankDivision is number && data.rankDivision >= 1 && data.rankDivision <= 5 &&
+        data.stars is number && data.stars >= 0 && data.stars <= 5 &&
+        data.wins is number && data.wins >= 0 && data.wins <= 100000 &&
+        data.losses is number && data.losses >= 0 && data.losses <= 100000 &&
+        data.winStreak is number && data.winStreak >= 0 && data.winStreak <= 1000 &&
+        data.gold is number && data.gold >= 0 && data.gold <= 1000000 &&
+        data.dust is number && data.dust >= 0 && data.dust <= 1000000 &&
+        data.guildId is string && data.guildId.size() <= 128 &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp &&
+        data.updatedAt == request.time;
+    }
+
+    function isValidPrivateAccount(data) {
+      return data.keys().hasAll(['uid', 'email', 'soundEnabled', 'createdAt', 'updatedAt']) &&
+        data.keys().hasOnly(['uid', 'email', 'soundEnabled', 'createdAt', 'updatedAt']) &&
+        isValidId(data.uid) &&
+        data.uid == request.auth.uid &&
+        data.email is string && data.email.size() <= 120 &&
+        data.soundEnabled is bool &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp &&
+        data.updatedAt == request.time;
+    }
+
+    function isValidDeck(data) {
+      return data.keys().hasAll([
+          'ownerId', 'name', 'heroClass', 'cardIds', 'format',
+          'wins', 'losses', 'createdAt', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'ownerId', 'name', 'heroClass', 'cardIds', 'format',
+          'wins', 'losses', 'createdAt', 'updatedAt'
+        ]) &&
+        isValidId(data.ownerId) &&
+        data.ownerId == request.auth.uid &&
+        data.name is string && data.name.size() >= 1 && data.name.size() <= 40 &&
+        isValidHeroClass(data.heroClass) &&
+        data.cardIds is list && data.cardIds.size() >= 1 && data.cardIds.size() <= 20 &&
+        data.cardIds[0] is string && data.cardIds[0].size() <= 64 &&
+        data.format is string && data.format in ['Standard', 'Weekly', 'Wild'] &&
+        data.wins is number && data.wins >= 0 && data.wins <= 100000 &&
+        data.losses is number && data.losses >= 0 && data.losses <= 100000 &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp &&
+        data.updatedAt == request.time;
+    }
+
+    function isValidQuest(data) {
+      return data.keys().hasAll([
+          'ownerId', 'questKey', 'title', 'description', 'target',
+          'progress', 'rewardGold', 'rewardGuildXp', 'claimed',
+          'dateKey', 'createdAt', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'ownerId', 'questKey', 'title', 'description', 'target',
+          'progress', 'rewardGold', 'rewardGuildXp', 'claimed',
+          'dateKey', 'createdAt', 'updatedAt'
+        ]) &&
+        isValidId(data.ownerId) &&
+        data.ownerId == request.auth.uid &&
+        data.questKey is string && data.questKey.size() >= 1 && data.questKey.size() <= 48 &&
+        data.questKey.matches('^[a-zA-Z0-9_\\-]+$') &&
+        data.title is string && data.title.size() >= 1 && data.title.size() <= 60 &&
+        data.description is string && data.description.size() >= 1 && data.description.size() <= 140 &&
+        data.target is number && data.target >= 1 && data.target <= 50 &&
+        data.progress is number && data.progress >= 0 && data.progress <= 50 &&
+        data.rewardGold is number && data.rewardGold >= 0 && data.rewardGold <= 500 &&
+        data.rewardGuildXp is number && data.rewardGuildXp >= 0 && data.rewardGuildXp <= 500 &&
+        data.claimed is bool &&
+        data.dateKey is string && data.dateKey.size() == 10 &&
+        data.dateKey.matches('^[0-9]{4}-[0-9]{2}-[0-9]{2}$') &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp &&
+        data.updatedAt == request.time;
+    }
+
+    function isValidGuild(data) {
+      return data.keys().hasAll([
+          'name', 'tag', 'motto', 'leaderId', 'memberCount',
+          'level', 'xp', 'raidBossName', 'raidBossHp', 'raidBossMaxHp',
+          'weeklyKey', 'createdAt', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'name', 'tag', 'motto', 'leaderId', 'memberCount',
+          'level', 'xp', 'raidBossName', 'raidBossHp', 'raidBossMaxHp',
+          'weeklyKey', 'createdAt', 'updatedAt'
+        ]) &&
+        data.name is string && data.name.size() >= 2 && data.name.size() <= 36 &&
+        data.tag is string && data.tag.size() >= 2 && data.tag.size() <= 6 &&
+        data.tag.matches('^[A-Z0-9]+$') &&
+        data.motto is string && data.motto.size() <= 120 &&
+        isValidId(data.leaderId) &&
+        data.memberCount is number && data.memberCount >= 1 && data.memberCount <= 50 &&
+        data.level is number && data.level >= 1 && data.level <= 100 &&
+        data.xp is number && data.xp >= 0 && data.xp <= 10000000 &&
+        data.raidBossName is string && data.raidBossName.size() >= 1 && data.raidBossName.size() <= 50 &&
+        data.raidBossHp is number && data.raidBossHp >= 0 && data.raidBossHp <= 10000 &&
+        data.raidBossMaxHp is number && data.raidBossMaxHp >= 100 && data.raidBossMaxHp <= 10000 &&
+        data.weeklyKey is string && data.weeklyKey.size() >= 1 && data.weeklyKey.size() <= 24 &&
+        data.weeklyKey.matches('^[a-zA-Z0-9_\\-]+$') &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp &&
+        data.updatedAt == request.time;
+    }
+
+    function isValidGuildMember(data, memberId) {
+      return data.keys().hasAll([
+          'uid', 'displayName', 'role', 'contribution', 'raidDamage', 'joinedAt', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'uid', 'displayName', 'role', 'contribution', 'raidDamage', 'joinedAt', 'updatedAt'
+        ]) &&
+        isValidId(data.uid) &&
+        data.uid == memberId &&
+        data.displayName is string && data.displayName.size() >= 1 && data.displayName.size() <= 40 &&
+        data.role is string && data.role in ['leader', 'officer', 'member'] &&
+        data.contribution is number && data.contribution >= 0 && data.contribution <= 100000 &&
+        data.raidDamage is number && data.raidDamage >= 0 && data.raidDamage <= 100000 &&
+        data.joinedAt is timestamp &&
+        data.updatedAt is timestamp &&
+        data.updatedAt == request.time;
+    }
+
+    function isValidGuildLog(data, guildId) {
+      return data.keys().hasAll([
+          'guildId', 'actorId', 'actorName', 'actionType', 'message', 'damage', 'createdAt'
+        ]) &&
+        data.keys().hasOnly([
+          'guildId', 'actorId', 'actorName', 'actionType', 'message', 'damage', 'createdAt'
+        ]) &&
+        data.guildId == guildId &&
+        isValidId(data.actorId) &&
+        data.actorId == request.auth.uid &&
+        data.actorName is string && data.actorName.size() >= 1 && data.actorName.size() <= 40 &&
+        data.actionType is string && data.actionType in ['join', 'raid_hit', 'quest_xp', 'create'] &&
+        data.message is string && data.message.size() >= 1 && data.message.size() <= 140 &&
+        data.damage is number && data.damage >= 0 && data.damage <= 500 &&
+        data.createdAt is timestamp &&
+        data.createdAt == request.time;
+    }
+
+    function isValidMatch(data) {
+      return data.keys().hasAll([
+          'playerId', 'opponentName', 'mode', 'result', 'heroClass',
+          'opponentClass', 'turns', 'mmrDelta', 'expansionWeek', 'createdAt'
+        ]) &&
+        data.keys().hasOnly([
+          'playerId', 'opponentName', 'mode', 'result', 'heroClass',
+          'opponentClass', 'turns', 'mmrDelta', 'expansionWeek', 'createdAt'
+        ]) &&
+        isValidId(data.playerId) &&
+        data.playerId == request.auth.uid &&
+        data.opponentName is string && data.opponentName.size() >= 1 && data.opponentName.size() <= 40 &&
+        data.mode is string && data.mode in ['ranked', 'multiplayer', 'casual', 'raid'] &&
+        data.result is string && data.result in ['win', 'loss', 'draw'] &&
+        isValidHeroClass(data.heroClass) &&
+        isValidHeroClass(data.opponentClass) &&
+        data.turns is number && data.turns >= 1 && data.turns <= 60 &&
+        data.mmrDelta is number && data.mmrDelta >= -100 && data.mmrDelta <= 100 &&
+        data.expansionWeek is string && data.expansionWeek.size() >= 1 && data.expansionWeek.size() <= 24 &&
+        data.expansionWeek.matches('^[a-zA-Z0-9_\\-]+$') &&
+        data.createdAt is timestamp &&
+        data.createdAt == request.time;
+    }
+
+    // Public ladder profiles (zero PII)
+    match /profiles/{userId} {
+      allow get: if isValidId(userId) && isSignedIn();
+      allow list: if isSignedIn() && resource.data.mmr is number;
+      allow create: if isValidId(userId) && isVerifiedUser() && isOwner(userId) &&
+        isValidProfile(incoming()) && incoming().createdAt == request.time;
+      allow update: if isValidId(userId) && isVerifiedUser() && isOwner(userId) &&
+        isValidProfile(incoming()) &&
+        incoming().uid == existing().uid &&
+        incoming().createdAt == existing().createdAt &&
+        (
+          incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'favoriteHeroId', 'updatedAt']) ||
+          incoming().diff(existing()).affectedKeys().hasOnly(['mmr', 'rankTier', 'rankDivision', 'stars', 'wins', 'losses', 'winStreak', 'gold', 'dust', 'updatedAt']) ||
+          incoming().diff(existing()).affectedKeys().hasOnly(['guildId', 'updatedAt']) ||
+          incoming().diff(existing()).affectedKeys().hasOnly(['gold', 'dust', 'updatedAt'])
+        );
+      allow delete: if false;
+
+      // Owner-only private PII subcollection
+      match /private/{docId} {
+        allow get: if isValidId(userId) && isValidId(docId) && isOwner(userId);
+        allow list: if false;
+        allow create: if isValidId(userId) && isValidId(docId) && isVerifiedUser() && isOwner(userId) &&
+          isValidPrivateAccount(incoming()) && incoming().createdAt == request.time;
+        allow update: if isValidId(userId) && isValidId(docId) && isVerifiedUser() && isOwner(userId) &&
+          isValidPrivateAccount(incoming()) &&
+          incoming().uid == existing().uid &&
+          incoming().createdAt == existing().createdAt &&
+          incoming().diff(existing()).affectedKeys().hasOnly(['soundEnabled', 'updatedAt']);
+        allow delete: if false;
+      }
+    }
+
+    // User-owned decks
+    match /decks/{deckId} {
+      allow get: if isValidId(deckId) && isSignedIn() && existing().ownerId == request.auth.uid;
+      allow list: if isSignedIn() && resource.data.ownerId == request.auth.uid;
+      allow create: if isValidId(deckId) && isVerifiedUser() &&
+        isValidDeck(incoming()) && incoming().createdAt == request.time;
+      allow update: if isValidId(deckId) && isVerifiedUser() && existing().ownerId == request.auth.uid &&
+        isValidDeck(incoming()) &&
+        incoming().ownerId == existing().ownerId &&
+        incoming().createdAt == existing().createdAt &&
+        (
+          incoming().diff(existing()).affectedKeys().hasOnly(['name', 'cardIds', 'format', 'updatedAt']) ||
+          incoming().diff(existing()).affectedKeys().hasOnly(['wins', 'losses', 'updatedAt'])
+        );
+      allow delete: if isValidId(deckId) && isVerifiedUser() && existing().ownerId == request.auth.uid;
+    }
+
+    // Daily quests scoped to owner
+    match /quests/{questId} {
+      allow get: if isValidId(questId) && isSignedIn() && existing().ownerId == request.auth.uid;
+      allow list: if isSignedIn() && resource.data.ownerId == request.auth.uid;
+      allow create: if isValidId(questId) && isVerifiedUser() &&
+        isValidQuest(incoming()) && incoming().createdAt == request.time;
+      allow update: if isValidId(questId) && isVerifiedUser() && existing().ownerId == request.auth.uid &&
+        existing().claimed == false &&
+        isValidQuest(incoming()) &&
+        incoming().ownerId == existing().ownerId &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().dateKey == existing().dateKey &&
+        (
+          incoming().diff(existing()).affectedKeys().hasOnly(['progress', 'updatedAt']) ||
+          incoming().diff(existing()).affectedKeys().hasOnly(['claimed', 'updatedAt'])
+        );
+      allow delete: if false;
+    }
+
+    // Cooperative guilds
+    match /guilds/{guildId} {
+      allow get: if isValidId(guildId) && isSignedIn();
+      allow list: if isSignedIn() && resource.data.memberCount >= 1;
+      allow create: if isValidId(guildId) && isVerifiedUser() &&
+        isValidGuild(incoming()) &&
+        incoming().leaderId == request.auth.uid &&
+        incoming().createdAt == request.time &&
+        incoming().memberCount == 1;
+      allow update: if isValidId(guildId) && isVerifiedUser() &&
+        isValidGuild(incoming()) &&
+        incoming().leaderId == existing().leaderId &&
+        incoming().createdAt == existing().createdAt &&
+        (
+          // Leader can update motto
+          (existing().leaderId == request.auth.uid && incoming().diff(existing()).affectedKeys().hasOnly(['motto', 'updatedAt'])) ||
+          // Joining/leaving member count change
+          (incoming().diff(existing()).affectedKeys().hasOnly(['memberCount', 'updatedAt']) &&
+            (incoming().memberCount == existing().memberCount + 1 || incoming().memberCount == existing().memberCount - 1)) ||
+          // Cooperative raid hit / guild XP contribution by guild member
+          (exists(/databases/$(database)/documents/guilds/$(guildId)/members/$(request.auth.uid)) &&
+            incoming().diff(existing()).affectedKeys().hasOnly(['xp', 'level', 'raidBossHp', 'raidBossMaxHp', 'raidBossName', 'weeklyKey', 'updatedAt']))
+        );
+      allow delete: if isValidId(guildId) && isVerifiedUser() && existing().leaderId == request.auth.uid;
+
+      match /members/{memberId} {
+        allow get: if isValidId(guildId) && isValidId(memberId) && isSignedIn();
+        allow list: if isSignedIn() && resource.data.uid is string;
+        allow create: if isValidId(guildId) && isValidId(memberId) && isVerifiedUser() &&
+          memberId == request.auth.uid &&
+          exists(/databases/$(database)/documents/guilds/$(guildId)) &&
+          isValidGuildMember(incoming(), memberId) &&
+          incoming().joinedAt == request.time;
+        allow update: if isValidId(guildId) && isValidId(memberId) && isVerifiedUser() &&
+          memberId == request.auth.uid &&
+          exists(/databases/$(database)/documents/guilds/$(guildId)) &&
+          isValidGuildMember(incoming(), memberId) &&
+          incoming().uid == existing().uid &&
+          incoming().joinedAt == existing().joinedAt &&
+          incoming().role == existing().role &&
+          incoming().diff(existing()).affectedKeys().hasOnly(['contribution', 'raidDamage', 'displayName', 'updatedAt']);
+        allow delete: if isValidId(guildId) && isValidId(memberId) && isVerifiedUser() &&
+          (memberId == request.auth.uid || get(/databases/$(database)/documents/guilds/$(guildId)).data.leaderId == request.auth.uid);
+      }
+
+      match /logs/{logId} {
+        allow get: if isValidId(guildId) && isValidId(logId) && isSignedIn();
+        allow list: if isSignedIn() && resource.data.guildId == guildId;
+        allow create: if isValidId(guildId) && isValidId(logId) && isVerifiedUser() &&
+          exists(/databases/$(database)/documents/guilds/$(guildId)/members/$(request.auth.uid)) &&
+          isValidGuildLog(incoming(), guildId);
+        allow update: if false;
+        allow delete: if false;
+      }
+    }
+
+    // Match history scoped to owner
+    match /matches/{matchId} {
+      allow get: if isValidId(matchId) && isSignedIn() && existing().playerId == request.auth.uid;
+      allow list: if isSignedIn() && resource.data.playerId == request.auth.uid;
+      allow create: if isValidId(matchId) && isVerifiedUser() &&
+        isValidMatch(incoming()) && incoming().createdAt == request.time;
+      allow update: if false;
+      allow delete: if false;
+    }
+  }
+}

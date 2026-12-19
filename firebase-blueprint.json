@@ -1,0 +1,180 @@
+{
+  "entities": {
+    "Profile": {
+      "title": "Profile",
+      "description": "Public player profile and ranked ladder standing (no PII stored).",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "displayName": { "type": "string", "minLength": 1, "maxLength": 40 },
+        "favoriteHeroId": { "type": "string", "enum": ["stardust", "fantomah", "black_terror", "miss_fury"] },
+        "mmr": { "type": "number" },
+        "rankTier": { "type": "string", "enum": ["Bronze", "Silver", "Gold", "Platinum", "Diamond", "Legend"] },
+        "rankDivision": { "type": "number" },
+        "stars": { "type": "number" },
+        "wins": { "type": "number" },
+        "losses": { "type": "number" },
+        "winStreak": { "type": "number" },
+        "gold": { "type": "number" },
+        "dust": { "type": "number" },
+        "guildId": { "type": "string", "maxLength": 128 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "displayName", "favoriteHeroId", "mmr", "rankTier", "rankDivision", "stars", "wins", "losses", "winStreak", "gold", "dust", "guildId", "createdAt", "updatedAt"]
+    },
+    "PrivateAccount": {
+      "title": "PrivateAccount",
+      "description": "Owner-only PII and audio preferences isolated from public profiles.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "email": { "type": "string", "maxLength": 120 },
+        "soundEnabled": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "email", "soundEnabled", "createdAt", "updatedAt"]
+    },
+    "Deck": {
+      "title": "Deck",
+      "description": "Player-built 20-card dieselpunk hero deck.",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "name": { "type": "string", "minLength": 1, "maxLength": 40 },
+        "heroClass": { "type": "string", "enum": ["stardust", "fantomah", "black_terror", "miss_fury"] },
+        "cardIds": { "type": "array" },
+        "format": { "type": "string", "enum": ["Standard", "Weekly", "Wild"] },
+        "wins": { "type": "number" },
+        "losses": { "type": "number" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["ownerId", "name", "heroClass", "cardIds", "format", "wins", "losses", "createdAt", "updatedAt"]
+    },
+    "Quest": {
+      "title": "Quest",
+      "description": "Daily quest progress for a player.",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "questKey": { "type": "string", "minLength": 1, "maxLength": 48, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "title": { "type": "string", "minLength": 1, "maxLength": 60 },
+        "description": { "type": "string", "minLength": 1, "maxLength": 140 },
+        "target": { "type": "number" },
+        "progress": { "type": "number" },
+        "rewardGold": { "type": "number" },
+        "rewardGuildXp": { "type": "number" },
+        "claimed": { "type": "boolean" },
+        "dateKey": { "type": "string", "minLength": 10, "maxLength": 10, "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["ownerId", "questKey", "title", "description", "target", "progress", "rewardGold", "rewardGuildXp", "claimed", "dateKey", "createdAt", "updatedAt"]
+    },
+    "Guild": {
+      "title": "Guild",
+      "description": "Cooperative guild squad with weekly raid boss HP.",
+      "type": "object",
+      "properties": {
+        "name": { "type": "string", "minLength": 2, "maxLength": 36 },
+        "tag": { "type": "string", "minLength": 2, "maxLength": 6, "pattern": "^[A-Z0-9]+$" },
+        "motto": { "type": "string", "maxLength": 120 },
+        "leaderId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "memberCount": { "type": "number" },
+        "level": { "type": "number" },
+        "xp": { "type": "number" },
+        "raidBossName": { "type": "string", "minLength": 1, "maxLength": 50 },
+        "raidBossHp": { "type": "number" },
+        "raidBossMaxHp": { "type": "number" },
+        "weeklyKey": { "type": "string", "minLength": 1, "maxLength": 24, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["name", "tag", "motto", "leaderId", "memberCount", "level", "xp", "raidBossName", "raidBossHp", "raidBossMaxHp", "weeklyKey", "createdAt", "updatedAt"]
+    },
+    "GuildMember": {
+      "title": "GuildMember",
+      "description": "Member record stored under a guild subcollection.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "displayName": { "type": "string", "minLength": 1, "maxLength": 40 },
+        "role": { "type": "string", "enum": ["leader", "officer", "member"] },
+        "contribution": { "type": "number" },
+        "raidDamage": { "type": "number" },
+        "joinedAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "displayName", "role", "contribution", "raidDamage", "joinedAt", "updatedAt"]
+    },
+    "GuildLog": {
+      "title": "GuildLog",
+      "description": "Recent cooperative guild activity log entry.",
+      "type": "object",
+      "properties": {
+        "guildId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "actorId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "actorName": { "type": "string", "minLength": 1, "maxLength": 40 },
+        "actionType": { "type": "string", "enum": ["join", "raid_hit", "quest_xp", "create"] },
+        "message": { "type": "string", "minLength": 1, "maxLength": 140 },
+        "damage": { "type": "number" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["guildId", "actorId", "actorName", "actionType", "message", "damage", "createdAt"]
+    },
+    "MatchRecord": {
+      "title": "MatchRecord",
+      "description": "Completed match summary for ladder history.",
+      "type": "object",
+      "properties": {
+        "playerId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "opponentName": { "type": "string", "minLength": 1, "maxLength": 40 },
+        "mode": { "type": "string", "enum": ["ranked", "multiplayer", "casual", "raid"] },
+        "result": { "type": "string", "enum": ["win", "loss", "draw"] },
+        "heroClass": { "type": "string", "enum": ["stardust", "fantomah", "black_terror", "miss_fury"] },
+        "opponentClass": { "type": "string", "enum": ["stardust", "fantomah", "black_terror", "miss_fury"] },
+        "turns": { "type": "number" },
+        "mmrDelta": { "type": "number" },
+        "expansionWeek": { "type": "string", "minLength": 1, "maxLength": 24, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["playerId", "opponentName", "mode", "result", "heroClass", "opponentClass", "turns", "mmrDelta", "expansionWeek", "createdAt"]
+    }
+  },
+  "firestore": {
+    "/profiles/{userId}": {
+      "schema": { "$ref": "Profile" },
+      "description": "Public player profile and ranked ladder standings."
+    },
+    "/profiles/{userId}/private/{docId}": {
+      "schema": { "$ref": "PrivateAccount" },
+      "description": "Owner-only PII and audio settings."
+    },
+    "/decks/{deckId}": {
+      "schema": { "$ref": "Deck" },
+      "description": "Saved 20-card decks belonging to players."
+    },
+    "/quests/{questId}": {
+      "schema": { "$ref": "Quest" },
+      "description": "Daily quest progress for players."
+    },
+    "/guilds/{guildId}": {
+      "schema": { "$ref": "Guild" },
+      "description": "Cooperative guilds and weekly boss raid state."
+    },
+    "/guilds/{guildId}/members/{memberId}": {
+      "schema": { "$ref": "GuildMember" },
+      "description": "Guild membership subcollection."
+    },
+    "/guilds/{guildId}/logs/{logId}": {
+      "schema": { "$ref": "GuildLog" },
+      "description": "Cooperative guild raid and milestone logs."
+    },
+    "/matches/{matchId}": {
+      "schema": { "$ref": "MatchRecord" },
+      "description": "Completed match history scoped to player."
+    }
+  }
+}

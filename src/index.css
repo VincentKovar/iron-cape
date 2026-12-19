@@ -1,0 +1,159 @@
+@import "tailwindcss";
+
+@theme {
+  --font-display: "Big Shoulders Display", "Arial Narrow", sans-serif;
+  --font-sans: "DM Sans", system-ui, sans-serif;
+  --font-mono: "IBM Plex Mono", ui-monospace, monospace;
+
+  --color-obsidian: #0e1217;
+  --color-slate-deck: #161c24;
+  --color-steel: #1f2833;
+  --color-brass: #d99b38;
+  --color-brass-light: #f0bc63;
+  --color-brass-dark: #8c5f19;
+  --color-copper: #b8643a;
+  --color-parchment: #ede6d6;
+  --color-muted-ink: #9aa3ad;
+  --color-felt: #1b2f2a;
+  --color-crimson: #c93b3b;
+  --color-cobalt: #3c82c2;
+  --color-emerald-glow: #38b57f;
+}
+
+@layer base {
+  html, body, #root {
+    min-height: 100%;
+    background-color: #0e1217;
+    color: #ede6d6;
+    font-family: var(--font-sans);
+  }
+}
+
+.pixelated {
+  image-rendering: pixelated;
+  image-rendering: crisp-edges;
+}
+
+.art-deco-border {
+  border: 1px solid rgba(217, 155, 56, 0.32);
+  box-shadow:
+    inset 0 1px 0 rgba(240, 188, 99, 0.16),
+    0 12px 32px rgba(0, 0, 0, 0.42);
+}
+
+.brass-bezel {
+  background: linear-gradient(180deg, #27303c 0%, #171e27 100%);
+  border: 1px solid rgba(217, 155, 56, 0.45);
+  box-shadow:
+    inset 0 1px 0 rgba(240, 188, 99, 0.25),
+    0 6px 20px rgba(0, 0, 0, 0.45);
+}
+
+/* Hearthstone-inspired card & board animations (compositor-only transform/opacity) */
+@keyframes card-slam {
+  0% { transform: scale(1.38) translateY(-28px) rotate(-3deg); opacity: 0.2; }
+  62% { transform: scale(0.95) translateY(3px) rotate(0.5deg); opacity: 1; }
+  82% { transform: scale(1.03) translateY(-2px); }
+  100% { transform: scale(1) translateY(0) rotate(0deg); opacity: 1; }
+}
+
+@keyframes attack-lunge-up {
+  0% { transform: translateY(0) scale(1); }
+  35% { transform: translateY(14px) scale(0.94); }
+  58% { transform: translateY(-96px) scale(1.14); }
+  100% { transform: translateY(0) scale(1); }
+}
+
+@keyframes attack-lunge-down {
+  0% { transform: translateY(0) scale(1); }
+  35% { transform: translateY(-14px) scale(0.94); }
+  58% { transform: translateY(96px) scale(1.14); }
+  100% { transform: translateY(0) scale(1); }
+}
+
+@keyframes board-shake {
+  0%, 100% { transform: translate3d(0, 0, 0); }
+  15% { transform: translate3d(-7px, 4px, 0); }
+  30% { transform: translate3d(7px, -5px, 0); }
+  45% { transform: translate3d(-5px, -3px, 0); }
+  60% { transform: translate3d(5px, 4px, 0); }
+  75% { transform: translate3d(-2px, -1px, 0); }
+}
+
+@keyframes damage-float {
+  0% { transform: translate(-50%, 6px) scale(0.7); opacity: 0; }
+  20% { transform: translate(-50%, -10px) scale(1.25); opacity: 1; }
+  60% { transform: translate(-50%, -32px) scale(1); opacity: 1; }
+  100% { transform: translate(-50%, -56px) scale(0.9); opacity: 0; }
+}
+
+@keyframes draw-in {
+  0% { transform: translate3d(120px, 40px, 0) scale(0.5) rotate(12deg); opacity: 0; }
+  100% { transform: translate3d(0, 0, 0) scale(1) rotate(0deg); opacity: 1; }
+}
+
+@keyframes turn-banner-pop {
+  0% { transform: translate(-50%, -50%) scaleX(0.6) scaleY(0.8); opacity: 0; }
+  18% { transform: translate(-50%, -50%) scaleX(1.04) scaleY(1.02); opacity: 1; }
+  78% { transform: translate(-50%, -50%) scaleX(1) scaleY(1); opacity: 1; }
+  100% { transform: translate(-50%, -50%) scaleX(1.1) scaleY(0.9); opacity: 0; }
+}
+
+@keyframes mana-ignite {
+  0% { transform: scale(0.75); filter: brightness(2.2); }
+  60% { transform: scale(1.18); filter: brightness(1.4); }
+  100% { transform: scale(1); filter: brightness(1); }
+}
+
+@keyframes hit-flash {
+  0% { transform: scale(1); filter: brightness(1); }
+  25% { transform: scale(0.92) rotate(-3deg); filter: brightness(2.2) saturate(1.8); }
+  55% { transform: scale(1.05) rotate(2deg); }
+  100% { transform: scale(1) rotate(0); filter: brightness(1); }
+}
+
+@keyframes ready-bob {
+  0%, 100% { transform: translateY(0px); }
+  50% { transform: translateY(-3px); }
+}
+
+@keyframes pixel-idle {
+  0%, 100% { transform: translateY(0px); }
+  50% { transform: translateY(-2px); }
+}
+
+.anim-card-slam { animation: card-slam 0.34s cubic-bezier(0.16, 1, 0.3, 1) forwards; }
+.anim-lunge-up { animation: attack-lunge-up 0.38s cubic-bezier(0.22, 1, 0.36, 1); }
+.anim-lunge-down { animation: attack-lunge-down 0.38s cubic-bezier(0.22, 1, 0.36, 1); }
+.anim-board-shake { animation: board-shake 0.32s ease-out; }
+.anim-damage-float { animation: damage-float 0.95s cubic-bezier(0.16, 1, 0.3, 1) forwards; }
+.anim-draw-in { animation: draw-in 0.28s cubic-bezier(0.16, 1, 0.3, 1) forwards; }
+.anim-turn-banner { animation: turn-banner-pop 1.15s cubic-bezier(0.16, 1, 0.3, 1) forwards; }
+.anim-mana-ignite { animation: mana-ignite 0.35s ease-out; }
+.anim-hit-flash { animation: hit-flash 0.28s ease-out; }
+.anim-ready-bob { animation: ready-bob 1.8s ease-in-out infinite; }
+.anim-pixel-idle { animation: pixel-idle 2.4s steps(2, end) infinite; }
+
+@media (prefers-reduced-motion: reduce) {
+  .anim-card-slam, .anim-lunge-up, .anim-lunge-down, .anim-board-shake,
+  .anim-damage-float, .anim-draw-in, .anim-turn-banner, .anim-mana-ignite,
+  .anim-hit-flash, .anim-ready-bob, .anim-pixel-idle {
+    animation: none !important;
+  }
+}
+
+/* Custom slim scrollbar for deck builder & guild lists */
+.brass-scroll::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+.brass-scroll::-webkit-scrollbar-track {
+  background: rgba(14, 18, 23, 0.6);
+}
+.brass-scroll::-webkit-scrollbar-thumb {
+  background: rgba(217, 155, 56, 0.35);
+  border-radius: 3px;
+}
+.brass-scroll::-webkit-scrollbar-thumb:hover {
+  background: rgba(217, 155, 56, 0.6);
+}

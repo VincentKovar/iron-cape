@@ -1,0 +1,6 @@
+{
+  "name": "Iron Cape",
+  "description": "Fast-paced 1930s dieselpunk pixel-art collectible card game featuring public domain superheroes, live online multiplayer, weekly expansions, ranked ladder, daily quests, and cooperative guilds.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
